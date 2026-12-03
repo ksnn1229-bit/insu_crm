@@ -1,0 +1,1998 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>김수빈 고객관리 · 스마트 보험 CRM</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');
+    body {
+      font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+      background-color: #f1f5f9;
+      color: #0f172a;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="min-h-screen pb-20 md:pb-8">
+
+  <!-- 토스트 알림 -->
+  <div id="toastBox" class="fixed top-16 left-1/2 -translate-x-1/2 z-[60] hidden">
+    <div id="toastMsg" class="px-4 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold shadow-lg border border-slate-700"></div>
+  </div>
+
+  <!-- 커스텀 확인 모달 -->
+  <div id="confirmModal" class="hidden fixed inset-0 bg-slate-900/60 z-[60] flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-xs w-full p-5 shadow-2xl text-center">
+      <p id="confirmMessage" class="text-sm font-semibold text-slate-800 mb-4 leading-relaxed"></p>
+      <div class="flex gap-2">
+        <button id="confirmCancelBtn" class="flex-1 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50">취소</button>
+        <button id="confirmOkBtn" class="flex-1 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-xs font-bold text-white">확인</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 메인 애플리케이션 ==================== -->
+  <div id="mainApp">
+    <!-- 상단 헤더 -->
+    <header class="bg-slate-900 text-white sticky top-0 z-30 shadow-md">
+      <div class="max-w-5xl mx-auto px-4 h-14 flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <span class="bg-blue-600 text-white text-xs font-extrabold px-2 py-1 rounded-lg">CRM</span>
+          <h1 class="font-bold text-base md:text-lg tracking-tight">김수빈 고객관리</h1>
+          <span id="syncBadge" class="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+            연결됨
+          </span>
+        </div>
+
+        <!-- PC 네비게이션 (방문계획표 -> 고객관리 -> 콜플래너 -> 월별통계) -->
+        <nav class="hidden md:flex items-center gap-1 bg-slate-800 p-1 rounded-xl">
+          <button onclick="switchMainTab('visits')" data-tab="visits" class="nav-btn px-3.5 py-1.5 rounded-lg text-sm font-semibold transition">🗓️ 방문 계획표</button>
+          <button onclick="switchMainTab('customers')" data-tab="customers" class="nav-btn px-3.5 py-1.5 rounded-lg text-sm font-semibold transition">👥 고객 관리</button>
+          <button onclick="switchMainTab('planner')" data-tab="planner" class="nav-btn px-3.5 py-1.5 rounded-lg text-sm font-semibold transition">📅 콜 플래너</button>
+          <button onclick="switchMainTab('stats')" data-tab="stats" class="nav-btn px-3.5 py-1.5 rounded-lg text-sm font-semibold transition">📊 월별 통계</button>
+        </nav>
+
+        <button onclick="fetchAllData(true)" title="구글 시트 새로고침" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold flex items-center gap-1.5 border border-slate-700 transition">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+          <span>동기화</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- 메인 컨텐츠 컨테이너 -->
+    <main class="max-w-5xl mx-auto px-4 pt-4">
+
+      <!-- ==================== TAB 1: 월간 방문 계획표 ==================== -->
+      <section id="tab-visits" class="space-y-4">
+        <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+            <div class="flex items-center gap-1.5">
+              <button onclick="shiftVisitMonth(-1)" class="w-8 h-8 rounded-lg border border-slate-200 flex items-center justify-center hover:bg-slate-50 font-bold text-slate-600">&lt;</button>
+              <span id="visitMonthLabel" class="text-base font-extrabold text-slate-800 px-2 min-w-[120px] text-center"></span>
+              <button onclick="shiftVisitMonth(1)" class="w-8 h-8 rounded-lg border border-slate-200 flex items-center justify-center hover:bg-slate-50 font-bold text-slate-600">&gt;</button>
+              <button onclick="resetVisitToday()" class="px-2.5 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700">오늘</button>
+            </div>
+
+            <button onclick="openVisitModal()" class="w-full sm:w-auto px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-sm transition">
+              + 방문 일정 추가
+            </button>
+          </div>
+
+          <div class="bg-slate-50 rounded-xl p-3 border border-slate-200/70">
+            <div class="flex justify-between items-center text-xs mb-1.5">
+              <span class="font-semibold text-slate-600">월간 방문 달성률</span>
+              <span class="font-bold text-blue-700" id="visitProgressText">계획 0건 / 완료 0건 (0%)</span>
+            </div>
+            <div class="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden">
+              <div id="visitProgressBar" class="h-full bg-blue-600 rounded-full transition-all duration-300" style="width: 0%"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl p-3 md:p-4 shadow-sm border border-slate-200/80">
+          <div class="grid grid-cols-7 text-center text-xs font-bold text-slate-400 mb-2">
+            <div class="text-red-400">일</div><div>월</div><div>화</div><div>수</div><div>목</div><div>금</div><div class="text-blue-400">토</div>
+          </div>
+          <div id="visitCalendarGrid" class="grid grid-cols-7 gap-1"></div>
+        </div>
+
+        <div class="flex items-center justify-between">
+          <div class="inline-flex bg-white p-1 rounded-xl border border-slate-200/80 shadow-sm">
+            <button onclick="state.visitListMode='day';renderVisits()" id="vMode-day" class="px-3 py-1.5 rounded-lg text-xs font-bold transition">선택일 일정</button>
+            <button onclick="state.visitListMode='month';renderVisits()" id="vMode-month" class="px-3 py-1.5 rounded-lg text-xs font-bold transition">이번 달 전체</button>
+          </div>
+          <span id="visitListCountLabel" class="text-xs font-bold text-slate-500"></span>
+        </div>
+
+        <div id="visitListContainer" class="space-y-3"></div>
+      </section>
+
+      <!-- ==================== TAB 2: 고객 관리 ==================== -->
+      <section id="tab-customers" class="hidden space-y-4">
+        <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80 space-y-3">
+          <div class="flex flex-col sm:flex-row gap-2">
+            <div class="relative flex-1">
+              <input id="customerSearchInput" oninput="renderCustomers()" type="text"
+                placeholder="이름, 연락처, 주소, 태그, 메모 검색..."
+                class="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+              <svg class="w-4 h-4 text-slate-400 absolute left-3 top-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+            </div>
+            <div class="flex gap-2">
+              <select id="customerSortSelect" onchange="renderCustomers()" class="px-3 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 bg-white">
+                <option value="updated">최근수정순</option>
+                <option value="name">이름가나다순</option>
+                <option value="sangryeong">상령일임박순</option>
+              </select>
+              <button onclick="openNewCustomerModal()" class="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-sm shrink-0">
+                + 신규 고객
+              </button>
+            </div>
+          </div>
+
+          <div id="stageFilterBar" class="flex gap-1.5 overflow-x-auto no-scrollbar pt-1"></div>
+        </div>
+
+        <div id="customerListContainer" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+      </section>
+
+      <!-- ==================== TAB 3: 콜 플래너 ==================== -->
+      <section id="tab-planner" class="hidden space-y-4">
+        <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+            <div class="inline-flex bg-slate-100 p-1 rounded-xl">
+              <button onclick="setPlannerView('day')" id="pView-day" class="px-3 py-1.5 rounded-lg text-xs font-bold transition">일별</button>
+              <button onclick="setPlannerView('week')" id="pView-week" class="px-3 py-1.5 rounded-lg text-xs font-bold transition">주간별</button>
+              <button onclick="setPlannerView('month')" id="pView-month" class="px-3 py-1.5 rounded-lg text-xs font-bold transition">월별</button>
+            </div>
+
+            <div class="flex items-center gap-1.5">
+              <button onclick="shiftPlannerDate(-1)" class="w-8 h-8 rounded-lg border border-slate-200 flex items-center justify-center hover:bg-slate-50 font-bold text-slate-600">&lt;</button>
+              <span id="plannerRangeLabel" class="text-sm font-bold text-slate-800 px-2 min-w-[140px] text-center"></span>
+              <button onclick="shiftPlannerDate(1)" class="w-8 h-8 rounded-lg border border-slate-200 flex items-center justify-center hover:bg-slate-50 font-bold text-slate-600">&gt;</button>
+              <button onclick="resetPlannerToday()" class="px-2.5 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700">오늘</button>
+            </div>
+
+            <button onclick="openCallModal()" class="w-full sm:w-auto px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-sm transition">
+              + 콜 계획 추가
+            </button>
+          </div>
+
+          <div class="bg-slate-50 rounded-xl p-3 border border-slate-200/70">
+            <div class="flex justify-between items-center text-xs mb-1.5">
+              <span class="font-semibold text-slate-600" id="plannerProgressTitle">주간 콜 달성률</span>
+              <span class="font-bold text-blue-700" id="plannerProgressText">계획 0건 / 완료 0건 (0%)</span>
+            </div>
+            <div class="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden">
+              <div id="plannerProgressBar" class="h-full bg-blue-600 rounded-full transition-all duration-300" style="width: 0%"></div>
+            </div>
+          </div>
+        </div>
+
+        <div id="weekDayFilterBar" class="flex gap-1.5 overflow-x-auto no-scrollbar pb-1"></div>
+
+        <div id="monthCalendarBox" class="hidden bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80">
+          <div class="grid grid-cols-7 text-center text-xs font-bold text-slate-400 mb-2">
+            <div class="text-red-400">일</div><div>월</div><div>화</div><div>수</div><div>목</div><div>금</div><div class="text-blue-400">토</div>
+          </div>
+          <div id="monthCalendarGrid" class="grid grid-cols-7 gap-1"></div>
+        </div>
+
+        <div id="callListContainer" class="space-y-3"></div>
+      </section>
+
+      <!-- ==================== TAB 4: 월별 통계 ==================== -->
+      <section id="tab-stats" class="hidden space-y-4">
+        <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-base font-bold text-slate-800">월별 영업 현황 & 최종 통계</h2>
+            <p class="text-xs text-slate-500">월간 활동 고객 명단과 체결 실적을 한눈에 확인합니다</p>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button onclick="shiftStatsMonth(-1)" class="w-8 h-8 rounded-lg border border-slate-200 hover:bg-slate-50 font-bold text-slate-600">&lt;</button>
+            <input id="statsMonthInput" type="month" onchange="renderStats()" class="px-2.5 py-1.5 rounded-lg border border-slate-200 text-sm font-bold text-slate-800" />
+            <button onclick="shiftStatsMonth(1)" class="w-8 h-8 rounded-lg border border-slate-200 hover:bg-slate-50 font-bold text-slate-600">&gt;</button>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80">
+          <h3 class="text-sm font-bold text-slate-800 mb-3">📌 월별 단계별 진행 고객 명단</h3>
+          <div id="monthlyFunnelGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"></div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80">
+            <h3 class="text-sm font-bold text-slate-800 mb-3">💰 월간 체결 실적 요약 (당사신규)</h3>
+            <div id="monthlyContractSummary" class="space-y-3"></div>
+          </div>
+
+          <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80">
+            <h3 class="text-sm font-bold text-slate-800 mb-3">📞 월간 콜 · 방문 실행 통계</h3>
+            <div id="monthlyCallSummary" class="space-y-3"></div>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="text-sm font-bold text-slate-800">⏰ 상령일 임박 고객 (45일 이내 보험나이 증가)</h3>
+            <span class="text-[11px] text-slate-400">생년월일 등록 고객 기준</span>
+          </div>
+          <div id="sangryeongAlertList" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- 모바일 하단 고정 탭바 (방문계획표 -> 고객관리 -> 콜플래너 -> 월별통계) -->
+    <nav class="md:hidden fixed bottom-0 inset-x-0 bg-white border-t border-slate-200 flex justify-around items-center h-16 z-30 shadow-lg">
+      <button onclick="switchMainTab('visits')" data-tab="visits" class="m-nav-btn flex flex-col items-center justify-center w-full h-full text-xs font-bold">
+        <span class="text-lg mb-0.5">🗓️</span><span>방문계획</span>
+      </button>
+      <button onclick="switchMainTab('customers')" data-tab="customers" class="m-nav-btn flex flex-col items-center justify-center w-full h-full text-xs font-bold">
+        <span class="text-lg mb-0.5">👥</span><span>고객관리</span>
+      </button>
+      <button onclick="switchMainTab('planner')" data-tab="planner" class="m-nav-btn flex flex-col items-center justify-center w-full h-full text-xs font-bold">
+        <span class="text-lg mb-0.5">📅</span><span>콜플래너</span>
+      </button>
+      <button onclick="switchMainTab('stats')" data-tab="stats" class="m-nav-btn flex flex-col items-center justify-center w-full h-full text-xs font-bold">
+        <span class="text-lg mb-0.5">📊</span><span>월별통계</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- ==================== MODAL 1: 신규 고객 빠른 등록 ==================== -->
+  <div id="newCustomerModal" class="hidden fixed inset-0 bg-slate-900/60 z-40 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full max-h-[90vh] overflow-y-auto p-5 shadow-2xl">
+      <div class="flex justify-between items-center pb-3 border-b border-slate-100 mb-4">
+        <h3 class="font-bold text-base text-slate-900">신규 고객 등록</h3>
+        <button onclick="closeModal('newCustomerModal')" class="text-slate-400 hover:text-slate-600 text-xl font-bold">&times;</button>
+      </div>
+
+      <form onsubmit="submitNewCustomer(event)" class="space-y-3.5">
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">이름 *</label>
+            <input id="ncName" required type="text" placeholder="홍길동" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">연락처 *</label>
+            <input id="ncPhone" required type="tel" oninput="autoHyphen(this)" placeholder="010-0000-0000" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">진행 상태</label>
+          <div id="ncStageSelector" class="grid grid-cols-3 sm:grid-cols-5 gap-1.5"></div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">주소</label>
+          <input id="ncAddress" type="text" placeholder="예: 대전 서구 둔산동" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">종합 메모 (추가사항)</label>
+          <textarea id="ncMemo" rows="2" placeholder="가족관계, 관심담보, 통화가능시간 등 자유 기재" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></textarea>
+        </div>
+
+        <details class="bg-slate-50 rounded-xl p-3 border border-slate-200/80">
+          <summary class="text-xs font-bold text-slate-600 cursor-pointer">+ 선택정보 입력 (생년월일/상령일, 성별, 태그)</summary>
+          <div class="grid grid-cols-2 gap-2.5 mt-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">생년월일</label>
+              <input id="ncBirth" type="date" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">성별</label>
+              <select id="ncGender" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white">
+                <option value="">선택안함</option>
+                <option value="남">남성</option>
+                <option value="여">여성</option>
+              </select>
+            </div>
+            <div class="col-span-2">
+              <label class="block text-xs font-semibold text-slate-600 mb-1">유입경로 / 소개자 태그</label>
+              <input id="ncTag" type="text" placeholder="예: #지인소개 #간병DB #가족묶음" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white" />
+            </div>
+          </div>
+        </details>
+
+        <div class="pt-2 flex gap-2">
+          <button type="button" onclick="closeModal('newCustomerModal')" class="flex-1 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600">취소</button>
+          <button type="submit" class="flex-1 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow">고객 저장</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 2: 고객 상세 카드 (상태/계약/이력) ==================== -->
+  <div id="customerDetailModal" class="hidden fixed inset-0 bg-slate-900/60 z-40 flex items-center justify-center p-3 md:p-4">
+    <div class="bg-white rounded-2xl max-w-2xl w-full max-h-[92vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="p-4 bg-slate-900 text-white flex justify-between items-start gap-2 shrink-0">
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <h3 id="cdTitleName" class="text-lg font-bold">고객명</h3>
+            <span id="cdAgeBadge" class="text-xs px-2 py-0.5 rounded-full bg-slate-700 text-slate-200"></span>
+          </div>
+          <p id="cdSubInfo" class="text-xs text-slate-300 mt-1"></p>
+        </div>
+        <div class="flex items-center gap-1.5 flex-wrap justify-end shrink-0">
+          <a id="cdCallLink" href="#" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-bold">📞 전화</a>
+          <button onclick="openVisitModalForCurrent()" class="px-2.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-xs font-bold">+ 방문예약</button>
+          <button onclick="openCallModalForCurrent()" class="px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-bold">+ 콜예약</button>
+          <button onclick="closeModal('customerDetailModal')" class="ml-1 text-slate-400 hover:text-white text-2xl leading-none">&times;</button>
+        </div>
+      </div>
+
+      <div class="p-3 bg-slate-50 border-b border-slate-200 shrink-0">
+        <div class="text-[11px] font-bold text-slate-500 mb-1.5">영업 진행 단계 (클릭 시 단계 및 변경일 자동 기록)</div>
+        <div id="cdStageStepper" class="grid grid-cols-5 gap-1"></div>
+      </div>
+
+      <div class="flex border-b border-slate-200 bg-white shrink-0">
+        <button onclick="switchDetailSubTab('info')" id="dTab-info" class="flex-1 py-2.5 text-xs font-bold border-b-2 transition">기본정보 & 메모</button>
+        <button onclick="switchDetailSubTab('contracts')" id="dTab-contracts" class="flex-1 py-2.5 text-xs font-bold border-b-2 transition">보유계약 (<span id="cdContractCount">0</span>)</button>
+        <button onclick="switchDetailSubTab('history')" id="dTab-history" class="flex-1 py-2.5 text-xs font-bold border-b-2 transition">콜·방문 이력</button>
+      </div>
+
+      <div class="p-4 overflow-y-auto flex-1 space-y-4">
+        <!-- 서브탭 1: 기본정보 수정 -->
+        <div id="dContent-info" class="space-y-3">
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">이름</label>
+              <input id="cdEditName" type="text" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">연락처</label>
+              <input id="cdEditPhone" type="tel" oninput="autoHyphen(this)" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">주소</label>
+            <input id="cdEditAddress" type="text" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+          </div>
+          <div class="grid grid-cols-3 gap-2">
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">생년월일</label>
+              <input id="cdEditBirth" type="date" class="w-full px-2.5 py-2 rounded-xl border border-slate-300 text-xs" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">성별</label>
+              <select id="cdEditGender" class="w-full px-2.5 py-2 rounded-xl border border-slate-300 text-xs bg-white">
+                <option value="">미지정</option>
+                <option value="남">남성</option>
+                <option value="여">여성</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">태그/소개자</label>
+              <input id="cdEditTag" type="text" class="w-full px-2.5 py-2 rounded-xl border border-slate-300 text-xs" />
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">종합 메모</label>
+            <textarea id="cdEditMemo" rows="4" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></textarea>
+          </div>
+          <div class="flex justify-between items-center pt-2">
+            <button type="button" onclick="deleteCurrentCustomer()" class="px-3 py-2 rounded-xl text-xs font-bold text-red-600 hover:bg-red-50">고객 삭제</button>
+            <button type="button" onclick="saveCustomerEdits()" class="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow">변경사항 저장</button>
+          </div>
+        </div>
+
+        <!-- 서브탭 2: 보유계약 관리 -->
+        <div id="dContent-contracts" class="hidden space-y-3">
+          <div class="flex items-center justify-between bg-blue-50 p-3 rounded-xl border border-blue-100">
+            <div>
+              <div class="text-[11px] text-blue-700 font-semibold">정상유지 월 총 보험료</div>
+              <div id="cdTotalPremium" class="text-base font-extrabold text-blue-900">0원</div>
+            </div>
+            <button onclick="toggleContractForm(true)" class="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-sm">
+              + 가입상품 추가
+            </button>
+          </div>
+
+          <form id="contractFormBox" onsubmit="submitContract(event)" class="hidden bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-2.5">
+            <input type="hidden" id="cfId" />
+            <div class="flex justify-between items-center">
+              <span id="cfFormTitle" class="text-xs font-bold text-slate-800">새 보험계약 등록</span>
+              <button type="button" onclick="toggleContractForm(false)" class="text-xs text-slate-500">닫기</button>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-[11px] font-bold text-slate-600 mb-0.5">계약 구분</label>
+                <select id="cfType" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white">
+                  <option value="당사체결(신규)">당사체결(신규)</option>
+                  <option value="기존보유(타사)">기존보유(타사)</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-slate-600 mb-0.5">상품 분류</label>
+                <select id="cfCategory" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white">
+                  <option value="종합/건강">종합/건강</option>
+                  <option value="암/뇌/심장">암/뇌/심장</option>
+                  <option value="실손">실손</option>
+                  <option value="간병/치매">간병/치매</option>
+                  <option value="운전자/상해">운전자/상해</option>
+                  <option value="자동차">자동차</option>
+                  <option value="종신/정기">종신/정기</option>
+                  <option value="연금/저축">연금/저축</option>
+                  <option value="화재/배상">화재/배상</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-slate-600 mb-0.5">보험사 *</label>
+                <input id="cfInsurer" required type="text" placeholder="예: DB손해보험" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-slate-600 mb-0.5">상품명 *</label>
+                <input id="cfProduct" required type="text" placeholder="예: 참좋은종합보험" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-slate-600 mb-0.5">가입시기 (계약일) *</label>
+                <input id="cfStartDate" required type="date" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-slate-600 mb-0.5">월 보험료 (원) *</label>
+                <input id="cfPremium" required type="number" min="0" step="100" placeholder="120000" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-slate-600 mb-0.5">납기 / 만기</label>
+                <input id="cfTerm" type="text" placeholder="예: 20년납 90세만기" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-slate-600 mb-0.5">계약 상태</label>
+                <select id="cfStatus" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white">
+                  <option value="정상유지">정상유지</option>
+                  <option value="실효">실효</option>
+                  <option value="해지">해지</option>
+                  <option value="만기">만기</option>
+                </select>
+              </div>
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-0.5">보장 핵심 / 특약 메모</label>
+              <input id="cfMemo" type="text" placeholder="주요 담보 요약 또는 특이사항" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white" />
+            </div>
+            <button type="submit" class="w-full py-2 bg-slate-900 text-white rounded-lg text-xs font-bold">계약 저장하기</button>
+          </form>
+
+          <div id="cdContractList" class="space-y-2"></div>
+        </div>
+
+        <!-- 서브탭 3: 콜 및 방문 타임라인 -->
+        <div id="dContent-history" class="hidden space-y-2.5"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 3: 방문 일정 등록 / 수정 ==================== -->
+  <div id="visitModal" class="hidden fixed inset-0 bg-slate-900/60 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full max-h-[90vh] overflow-y-auto p-5 shadow-2xl">
+      <div class="flex justify-between items-center pb-3 border-b border-slate-100 mb-4">
+        <h3 id="visitModalTitle" class="font-bold text-base text-slate-900">방문 일정 등록</h3>
+        <button onclick="closeModal('visitModal')" class="text-slate-400 hover:text-slate-600 text-xl font-bold">&times;</button>
+      </div>
+
+      <form onsubmit="submitVisitPlan(event)" class="space-y-3">
+        <input type="hidden" id="vmVisitId" />
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">방문 대상 고객 *</label>
+          <select id="vmCustomerSelect" onchange="onVisitCustomerChange()" required class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm bg-white"></select>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">방문 날짜 *</label>
+            <input id="vmDate" required type="date" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">방문 시간 *</label>
+            <input id="vmTime" required type="time" value="14:00" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+          </div>
+        </div>
+
+        <div>
+          <div class="text-[11px] font-semibold text-slate-500 mb-1">빠른 시간 선택</div>
+          <div class="flex flex-wrap gap-1.5">
+            <button type="button" onclick="setVisitTime('10:00')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-blue-100 hover:text-blue-700 text-xs font-bold text-slate-600">10:00</button>
+            <button type="button" onclick="setVisitTime('11:00')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-blue-100 hover:text-blue-700 text-xs font-bold text-slate-600">11:00</button>
+            <button type="button" onclick="setVisitTime('13:30')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-blue-100 hover:text-blue-700 text-xs font-bold text-slate-600">13:30</button>
+            <button type="button" onclick="setVisitTime('14:00')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-blue-100 hover:text-blue-700 text-xs font-bold text-slate-600">14:00</button>
+            <button type="button" onclick="setVisitTime('15:00')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-blue-100 hover:text-blue-700 text-xs font-bold text-slate-600">15:00</button>
+            <button type="button" onclick="setVisitTime('16:30')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-blue-100 hover:text-blue-700 text-xs font-bold text-slate-600">16:30</button>
+            <button type="button" onclick="setVisitTime('19:00')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-blue-100 hover:text-blue-700 text-xs font-bold text-slate-600">19:00</button>
+          </div>
+        </div>
+
+        <div>
+          <div class="flex justify-between items-center mb-1">
+            <label class="text-xs font-bold text-slate-700">방문 장소 / 주소</label>
+            <button type="button" onclick="fillCustomerAddressToVisit()" class="text-[11px] font-bold text-blue-600 hover:underline">고객 등록주소 불러오기</button>
+          </div>
+          <input id="vmLocation" type="text" placeholder="예: 대전 서구 둔산동 스타벅스 / 자택 방문" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">방문 목적</label>
+            <select id="vmPurpose" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+              <option value="초회방문/상담">초회방문/상담</option>
+              <option value="증권분석">증권분석</option>
+              <option value="제안서설명">제안서설명</option>
+              <option value="청약진행">청약진행</option>
+              <option value="증권전달/소개">증권전달/소개</option>
+              <option value="보상/사후관리">보상/사후관리</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">진행 상태</label>
+            <select id="vmStatus" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+              <option value="대기">대기 (예정)</option>
+              <option value="완료">방문완료</option>
+              <option value="일정변경">일정변경</option>
+              <option value="취소">취소</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">준비물 / 방문 결과 메모</label>
+          <textarea id="vmMemo" rows="2" placeholder="예: 간병보험 비교안 출력물 지참 / 청약 서명 완료" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></textarea>
+        </div>
+
+        <div class="pt-2 flex gap-2">
+          <button type="button" onclick="closeModal('visitModal')" class="flex-1 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600">취소</button>
+          <button type="submit" class="flex-1 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow">일정 저장</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 4: 콜 계획 등록 / 결과 기록 ==================== -->
+  <div id="callModal" class="hidden fixed inset-0 bg-slate-900/60 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl">
+      <div class="flex justify-between items-center pb-3 border-b border-slate-100 mb-4">
+        <h3 id="callModalTitle" class="font-bold text-base text-slate-900">콜 계획 등록</h3>
+        <button onclick="closeModal('callModal')" class="text-slate-400 hover:text-slate-600 text-xl font-bold">&times;</button>
+      </div>
+
+      <form onsubmit="submitCallPlan(event)" class="space-y-3">
+        <input type="hidden" id="cmCallId" />
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">대상 고객 선택 *</label>
+          <select id="cmCustomerSelect" required class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm bg-white"></select>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">콜 예정일 *</label>
+            <input id="cmDate" required type="date" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">콜 목적</label>
+            <select id="cmPurpose" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+              <option value="안부/소개">안부/소개</option>
+              <option value="증권분석">증권분석</option>
+              <option value="제안설명">제안설명</option>
+              <option value="청약진행">청약진행</option>
+              <option value="상령일/만기">상령일/만기</option>
+              <option value="보상/사후관리">보상/사후관리</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">진행 상태</label>
+          <select id="cmStatus" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+            <option value="대기">대기 (예정)</option>
+            <option value="완료">완료</option>
+            <option value="부재">부재</option>
+            <option value="재통화">재통화</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">콜 메모 / 통화 결과</label>
+          <textarea id="cmMemo" rows="2" placeholder="예: 화요일 오전 11시 통화 예정 / 제안서 안내 완료" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></textarea>
+        </div>
+
+        <div class="pt-2 flex gap-2">
+          <button type="button" onclick="closeModal('callModal')" class="flex-1 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600">취소</button>
+          <button type="submit" class="flex-1 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow">저장</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    // ==================== 김수빈 전용 구글 시트 웹앱 URL ====================
+    const API_URL = 'https://script.google.com/macros/s/AKfycbw38tTXM_GNuX-qY_f5F9WMO3zMzCQXvtPlhFgH69c0xZH3dY63H8orLpdwo6uJWo4D/exec';
+
+    const STAGES = ['신규DB', '방문', '제안서발송', '청약서발송', '계약완료'];
+    const STAGE_COLORS = {
+      '신규DB': 'bg-slate-100 text-slate-700 border-slate-300',
+      '방문': 'bg-amber-100 text-amber-800 border-amber-300',
+      '제안서발송': 'bg-sky-100 text-sky-800 border-sky-300',
+      '청약서발송': 'bg-indigo-100 text-indigo-800 border-indigo-300',
+      '계약완료': 'bg-emerald-100 text-emerald-800 border-emerald-300'
+    };
+
+    let state = {
+      customers: [],
+      contracts: [],
+      calls: [],
+      visits: [],
+      activeTab: 'visits',
+      visitDate: getTodayStr(),
+      visitListMode: 'day',
+      plannerView: 'week',
+      plannerDate: getTodayStr(),
+      selectedWeekDay: 'ALL',
+      stageFilter: '전체',
+      activeCustomerId: null,
+      detailSubTab: 'info',
+      newCustomerStage: '신규DB'
+    };
+
+    function showToast(msg) {
+      const box = document.getElementById('toastBox');
+      document.getElementById('toastMsg').textContent = msg;
+      box.classList.remove('hidden');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => box.classList.add('hidden'), 2400);
+    }
+
+    function showConfirm(message) {
+      return new Promise(resolve => {
+        const modal = document.getElementById('confirmModal');
+        document.getElementById('confirmMessage').textContent = message;
+        modal.classList.remove('hidden');
+        const cleanup = (res) => {
+          modal.classList.add('hidden');
+          resolve(res);
+        };
+        document.getElementById('confirmOkBtn').onclick = () => cleanup(true);
+        document.getElementById('confirmCancelBtn').onclick = () => cleanup(false);
+      });
+    }
+
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    // ==================== 날짜 유틸리티 (한국 시간 기준) ====================
+    function getTodayStr() {
+      const now = new Date();
+      const kst = new Date(now.getTime() + (now.getTimezoneOffset() * 60000) + (9 * 3600000));
+      return kst.toISOString().slice(0, 10);
+    }
+
+    function parseLocalDate(str) {
+      const [y, m, d] = str.split('-').map(Number);
+      return new Date(y, m - 1, d);
+    }
+
+    function formatDateObj(d) {
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    }
+
+    function addDays(dateStr, days) {
+      const d = parseLocalDate(dateStr);
+      d.setDate(d.getDate() + days);
+      return formatDateObj(d);
+    }
+
+    function getWeekRange(dateStr) {
+      const d = parseLocalDate(dateStr);
+      const day = d.getDay();
+      const diffToMon = day === 0 ? -6 : 1 - day;
+      const mon = new Date(d);
+      mon.setDate(d.getDate() + diffToMon);
+      const sun = new Date(mon);
+      sun.setDate(mon.getDate() + 6);
+      return { start: formatDateObj(mon), end: formatDateObj(sun) };
+    }
+
+    function getDayNameKor(dateStr) {
+      const names = ['일', '월', '화', '수', '목', '금', '토'];
+      return names[parseLocalDate(dateStr).getDay()];
+    }
+
+    function calcInsuranceAgeInfo(birthStr) {
+      if (!birthStr || birthStr.length < 10) return null;
+      const today = parseLocalDate(getTodayStr());
+      const [by, bm, bd] = birthStr.split('-').map(Number);
+
+      let age = today.getFullYear() - by;
+      if (today.getMonth() + 1 < bm || (today.getMonth() + 1 === bm && today.getDate() < bd)) {
+        age--;
+      }
+
+      const calcSangDate = (year) => {
+        let targetMonth = bm + 6;
+        let targetYear = year;
+        if (targetMonth > 12) {
+          targetMonth -= 12;
+          targetYear += 1;
+        }
+        const lastDay = new Date(targetYear, targetMonth, 0).getDate();
+        return new Date(targetYear, targetMonth - 1, Math.min(bd, lastDay));
+      };
+
+      let nextSang = calcSangDate(today.getFullYear());
+      if (nextSang < today) {
+        nextSang = calcSangDate(today.getFullYear() + 1);
+      }
+      const dDay = Math.ceil((nextSang - today) / (1000 * 60 * 60 * 24));
+      return { age, nextSangStr: formatDateObj(nextSang), dDay };
+    }
+
+    function autoHyphen(el) {
+      const raw = el.value.replace(/[^0-9]/g, '');
+      if (raw.length <= 3) el.value = raw;
+      else if (raw.length <= 7) el.value = `${raw.slice(0, 3)}-${raw.slice(3)}`;
+      else el.value = `${raw.slice(0, 3)}-${raw.slice(3, 7)}-${raw.slice(7, 11)}`;
+    }
+
+    function formatWon(num) {
+      return Number(num || 0).toLocaleString('ko-KR') + '원';
+    }
+
+    // ==================== 방문 일정 <-> 기존 시트 호환 변환 ====================
+    function parseVisitFromRow(row) {
+      let visitTime = '14:00';
+      let purpose = row.purpose || '초회방문/상담';
+      const pMatch = String(purpose).match(/^\[방문\s*(\d{2}:\d{2})?\]\s*(.*)$/);
+      if (pMatch) {
+        if (pMatch[1]) visitTime = pMatch[1];
+        purpose = pMatch[2] || '초회방문/상담';
+      }
+
+      let location = '';
+      let memo = row.resultMemo || '';
+      const mMatch = String(memo).match(/^\[장소:\s*(.*?)\]\s*(.*)$/s);
+      if (mMatch) {
+        location = mMatch[1] === '미정' ? '' : mMatch[1];
+        memo = mMatch[2] || '';
+      }
+
+      return {
+        visitId: row.callId,
+        customerId: row.customerId,
+        customerName: row.customerName,
+        customerPhone: row.customerPhone,
+        visitDate: row.planDate,
+        visitTime,
+        location,
+        purpose,
+        status: row.status || '대기',
+        memo,
+        createdAt: row.createdAt
+      };
+    }
+
+    function serializeVisitToRow(v) {
+      return {
+        callId: v.visitId,
+        customerId: v.customerId,
+        customerName: v.customerName,
+        customerPhone: v.customerPhone,
+        planDate: v.visitDate,
+        purpose: `[방문 ${v.visitTime || '14:00'}] ${v.purpose}`,
+        status: v.status,
+        resultMemo: `[장소: ${v.location ? v.location.trim() : '미정'}] ${v.memo || ''}`.trim(),
+        createdAt: v.createdAt
+      };
+    }
+
+    // ==================== 초기화 및 구글 시트 API 통신 ====================
+    window.addEventListener('DOMContentLoaded', () => {
+      document.getElementById('statsMonthInput').value = getTodayStr().slice(0, 7);
+      switchMainTab('visits');
+      fetchAllData();
+    });
+
+    function setSyncStatus(status) {
+      const badge = document.getElementById('syncBadge');
+      if (status === 'loading') {
+        badge.textContent = '동기화 중...';
+        badge.className = 'text-[11px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30';
+      } else if (status === 'error') {
+        badge.textContent = '연결 오류';
+        badge.className = 'text-[11px] px-2 py-0.5 rounded-full bg-red-500/20 text-red-300 border border-red-500/30';
+      } else {
+        badge.textContent = '동기화됨';
+        badge.className = 'text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30';
+      }
+    }
+
+    async function fetchAllData(notify = false) {
+      if (!API_URL || !API_URL.startsWith('https://')) {
+        setSyncStatus('error');
+        showToast('API_URL에 구글 Apps Script 웹 앱 URL을 입력해 주세요.');
+        return;
+      }
+      setSyncStatus('loading');
+      try {
+        const res = await fetch(`${API_URL}?action=getAll`);
+        const json = await res.json();
+        if (json.status === 'ok') {
+          state.customers = json.customers || [];
+          state.contracts = json.contracts || [];
+          const allRows = json.calls || [];
+          state.visits = allRows
+            .filter(r => String(r.callId || '').startsWith('VISIT_'))
+            .map(parseVisitFromRow);
+          state.calls = allRows
+            .filter(r => !String(r.callId || '').startsWith('VISIT_'));
+
+          renderAll();
+          setSyncStatus('ok');
+          if (notify) showToast('구글 시트와 최신 데이터로 동기화되었습니다.');
+        } else {
+          setSyncStatus('error');
+        }
+      } catch (e) {
+        console.error(e);
+        setSyncStatus('error');
+      }
+    }
+
+    async function postAction(action, data) {
+      if (!API_URL || !API_URL.startsWith('https://')) {
+        showToast('API_URL 설정 후 저장됩니다.');
+        return false;
+      }
+      setSyncStatus('loading');
+      try {
+        const res = await fetch(API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action, data })
+        });
+        const json = await res.json();
+        if (json.status === 'ok') {
+          setSyncStatus('ok');
+          return true;
+        } else {
+          showToast('저장 오류: ' + json.message);
+          setSyncStatus('error');
+          return false;
+        }
+      } catch (e) {
+        showToast('네트워크 통신 오류가 발생했습니다.');
+        setSyncStatus('error');
+        return false;
+      }
+    }
+
+    // ==================== 탭 전환 & 전체 렌더링 ====================
+    function switchMainTab(tab) {
+      state.activeTab = tab;
+      ['visits', 'customers', 'planner', 'stats'].forEach(t => {
+        document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== tab);
+      });
+
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        const active = btn.dataset.tab === tab;
+        btn.className = `nav-btn px-3.5 py-1.5 rounded-lg text-sm font-semibold transition ${active ? 'bg-blue-600 text-white' : 'text-slate-300 hover:text-white'}`;
+      });
+      document.querySelectorAll('.m-nav-btn').forEach(btn => {
+        const active = btn.dataset.tab === tab;
+        btn.className = `m-nav-btn flex flex-col items-center justify-center w-full h-full text-xs font-bold ${active ? 'text-blue-600' : 'text-slate-400'}`;
+      });
+
+      renderAll();
+    }
+
+    function renderAll() {
+      renderVisits();
+      renderCustomers();
+      renderPlanner();
+      renderStats();
+      if (state.activeCustomerId) {
+        renderCustomerDetail();
+      }
+    }
+
+    // ==================== TAB 1: 월간 방문 계획표 ====================
+    function shiftVisitMonth(dir) {
+      const d = parseLocalDate(state.visitDate);
+      d.setDate(1);
+      d.setMonth(d.getMonth() + dir);
+      state.visitDate = formatDateObj(d);
+      renderVisits();
+    }
+
+    function resetVisitToday() {
+      state.visitDate = getTodayStr();
+      state.visitListMode = 'day';
+      renderVisits();
+    }
+
+    function renderVisits() {
+      const ym = state.visitDate.slice(0, 7);
+      document.getElementById('visitMonthLabel').textContent = `${ym.replace('-', '년 ')}월`;
+
+      const monthVisits = state.visits.filter(v => (v.visitDate || '').startsWith(ym));
+      const validVisits = monthVisits.filter(v => v.status !== '취소');
+      const doneVisits = monthVisits.filter(v => v.status === '완료');
+      const pct = validVisits.length > 0 ? Math.round((doneVisits.length / validVisits.length) * 100) : 0;
+
+      document.getElementById('visitProgressText').textContent = `계획 ${validVisits.length}건 / 완료 ${doneVisits.length}건 (${pct}%)`;
+      document.getElementById('visitProgressBar').style.width = `${pct}%`;
+
+      const [y, m] = ym.split('-').map(Number);
+      const firstDay = new Date(y, m - 1, 1).getDay();
+      const lastDate = new Date(y, m, 0).getDate();
+      const grid = document.getElementById('visitCalendarGrid');
+
+      let calHtml = '';
+      for (let i = 0; i < firstDay; i++) {
+        calHtml += `<div class="min-h-[68px] md:min-h-[82px] rounded-xl bg-slate-50/50"></div>`;
+      }
+
+      for (let d = 1; d <= lastDate; d++) {
+        const dateStr = `${ym}-${String(d).padStart(2, '0')}`;
+        const dayVisits = monthVisits
+          .filter(v => v.visitDate === dateStr)
+          .sort((a, b) => (a.visitTime || '').localeCompare(b.visitTime || ''));
+        const isSelected = state.visitDate === dateStr;
+        const isToday = getTodayStr() === dateStr;
+
+        const pills = dayVisits.slice(0, 2).map(v => `
+          <div class="w-full truncate text-[10px] leading-tight px-1 py-0.5 rounded font-semibold ${v.status === '완료' ? 'bg-emerald-100 text-emerald-800 line-through' : (v.status === '취소' ? 'bg-slate-100 text-slate-400 line-through' : 'bg-blue-100 text-blue-800')}">
+            ${escapeHtml(v.visitTime)} ${escapeHtml(v.customerName)}
+          </div>
+        `).join('');
+        const moreBadge = dayVisits.length > 2
+          ? `<div class="text-[9px] font-bold text-slate-500">+${dayVisits.length - 2}건</div>`
+          : '';
+
+        calHtml += `
+          <button onclick="state.visitDate='${dateStr}';state.visitListMode='day';renderVisits()"
+            class="min-h-[68px] md:min-h-[82px] rounded-xl p-1 flex flex-col items-start justify-start gap-0.5 border text-left transition overflow-hidden ${isSelected ? 'border-blue-600 bg-blue-50/60 ring-1 ring-blue-600' : 'border-slate-100 hover:bg-slate-50'}">
+            <span class="text-[11px] font-bold ${isToday ? 'bg-blue-600 text-white w-5 h-5 rounded-full flex items-center justify-center' : 'text-slate-700 px-0.5'}">${d}</span>
+            ${pills}
+            ${moreBadge}
+          </button>`;
+      }
+      grid.innerHTML = calHtml;
+
+      ['day', 'month'].forEach(mode => {
+        const btn = document.getElementById(`vMode-${mode}`);
+        const active = state.visitListMode === mode;
+        btn.className = `px-3 py-1.5 rounded-lg text-xs font-bold transition ${active ? 'bg-slate-900 text-white' : 'text-slate-500 hover:text-slate-800'}`;
+      });
+
+      const listVisits = (state.visitListMode === 'day'
+        ? monthVisits.filter(v => v.visitDate === state.visitDate)
+        : monthVisits
+      ).sort((a, b) => {
+        const dCmp = (a.visitDate || '').localeCompare(b.visitDate || '');
+        return dCmp !== 0 ? dCmp : (a.visitTime || '').localeCompare(b.visitTime || '');
+      });
+
+      document.getElementById('visitListCountLabel').textContent = state.visitListMode === 'day'
+        ? `${state.visitDate.slice(5)} (${getDayNameKor(state.visitDate)}) · 총 ${listVisits.length}건`
+        : `${ym.replace('-', '년 ')}월 전체 · 총 ${listVisits.length}건`;
+
+      const container = document.getElementById('visitListContainer');
+      if (listVisits.length === 0) {
+        container.innerHTML = `
+          <div class="bg-white rounded-2xl p-8 text-center border border-slate-200/80">
+            <div class="text-slate-400 text-sm mb-2">등록된 방문 일정이 없습니다.</div>
+            <button onclick="openVisitModal()" class="px-4 py-2 bg-blue-50 text-blue-700 rounded-xl text-xs font-bold hover:bg-blue-100">+ 방문 일정 잡기</button>
+          </div>`;
+        return;
+      }
+
+      const vStatusColors = {
+        '대기': 'bg-slate-100 text-slate-700',
+        '완료': 'bg-emerald-100 text-emerald-800',
+        '일정변경': 'bg-amber-100 text-amber-800',
+        '취소': 'bg-rose-100 text-rose-700'
+      };
+
+      container.innerHTML = listVisits.map(v => {
+        const cust = state.customers.find(x => x.customerId === v.customerId);
+        const stage = cust ? cust.stage : '신규DB';
+        const isDone = v.status === '완료';
+        const mapUrl = v.location ? `https://map.naver.com/p/search/${encodeURIComponent(v.location)}` : '';
+
+        return `
+          <div class="bg-white rounded-2xl p-4 shadow-sm border ${isDone ? 'border-emerald-200 bg-emerald-50/20' : 'border-slate-200/80'} transition">
+            <div class="flex items-start justify-between gap-2 mb-2">
+              <div class="flex items-center gap-2 flex-wrap">
+                <input type="checkbox" ${isDone ? 'checked' : ''} onchange="quickToggleVisitDone('${escapeHtml(v.visitId)}', this.checked)"
+                  class="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 cursor-pointer" />
+                <span class="text-xs font-extrabold px-2 py-0.5 rounded-lg bg-slate-900 text-white">
+                  ${v.visitDate.slice(5)}(${getDayNameKor(v.visitDate)}) ${escapeHtml(v.visitTime)}
+                </span>
+                <button onclick="openCustomerDetail('${escapeHtml(v.customerId)}')" class="font-bold text-base text-slate-900 hover:text-blue-600 underline-offset-2 hover:underline">
+                  ${escapeHtml(v.customerName)}
+                </button>
+                <span class="text-[11px] font-bold px-2 py-0.5 rounded-md border ${STAGE_COLORS[stage] || STAGE_COLORS['신규DB']}">${escapeHtml(stage)}</span>
+                <span class="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-amber-50 text-amber-700">#${escapeHtml(v.purpose)}</span>
+              </div>
+            </div>
+
+            <div class="text-xs text-slate-700 bg-slate-50 rounded-xl p-2.5 mb-3 border border-slate-100 space-y-1">
+              <div class="flex items-center justify-between gap-2">
+                <span>📍 <strong>장소:</strong> ${v.location ? escapeHtml(v.location) : '<span class="text-slate-400">장소 미입력</span>'}</span>
+                ${mapUrl ? `<a href="${mapUrl}" target="_blank" rel="noopener" class="text-[11px] font-bold text-emerald-700 hover:underline shrink-0">🗺️ 지도보기</a>` : ''}
+              </div>
+              ${v.memo ? `<div class="text-slate-600">📝 ${escapeHtml(v.memo)}</div>` : ''}
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5">
+                <a href="tel:${escapeHtml(v.customerPhone)}" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1">
+                  📞 전화
+                </a>
+                <button onclick="openEditVisitModal('${escapeHtml(v.visitId)}')" class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold">
+                  시간/일정수정
+                </button>
+              </div>
+
+              <div class="flex items-center gap-1.5">
+                <select onchange="updateVisitStatus('${escapeHtml(v.visitId)}', this.value)"
+                  class="px-2.5 py-1.5 rounded-xl text-xs font-bold border border-slate-200 ${vStatusColors[v.status] || ''}">
+                  <option value="대기" ${v.status === '대기' ? 'selected' : ''}>대기</option>
+                  <option value="완료" ${v.status === '완료' ? 'selected' : ''}>방문완료</option>
+                  <option value="일정변경" ${v.status === '일정변경' ? 'selected' : ''}>일정변경</option>
+                  <option value="취소" ${v.status === '취소' ? 'selected' : ''}>취소</option>
+                </select>
+                <button onclick="deleteVisit('${escapeHtml(v.visitId)}')" class="p-1.5 text-slate-400 hover:text-red-500 text-xs" title="삭제">🗑️</button>
+              </div>
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    function setVisitTime(timeStr) {
+      document.getElementById('vmTime').value = timeStr;
+    }
+
+    function populateVisitCustomerSelect(selectedId = '') {
+      const sel = document.getElementById('vmCustomerSelect');
+      if (state.customers.length === 0) {
+        sel.innerHTML = `<option value="">먼저 [고객 관리]에서 고객을 등록하세요</option>`;
+        return;
+      }
+      sel.innerHTML = state.customers.map(c =>
+        `<option value="${escapeHtml(c.customerId)}" ${c.customerId === selectedId ? 'selected' : ''}>${escapeHtml(c.name)} (${escapeHtml(c.phone)}) - ${escapeHtml(c.stage)}</option>`
+      ).join('');
+    }
+
+    function onVisitCustomerChange() {
+      const custId = document.getElementById('vmCustomerSelect').value;
+      const cust = state.customers.find(c => c.customerId === custId);
+      const locInput = document.getElementById('vmLocation');
+      if (cust && cust.address && !locInput.value) {
+        locInput.value = cust.address;
+      }
+    }
+
+    function fillCustomerAddressToVisit() {
+      const custId = document.getElementById('vmCustomerSelect').value;
+      const cust = state.customers.find(c => c.customerId === custId);
+      if (cust && cust.address) {
+        document.getElementById('vmLocation').value = cust.address;
+      } else {
+        showToast('해당 고객에 등록된 주소가 없습니다.');
+      }
+    }
+
+    function openVisitModal(presetCustomerId = '') {
+      if (state.customers.length === 0) {
+        showToast('먼저 [고객 관리] 탭에서 고객을 1명 이상 등록해 주세요.');
+        switchMainTab('customers');
+        openNewCustomerModal();
+        return;
+      }
+      document.getElementById('visitModalTitle').textContent = '방문 일정 등록';
+      document.getElementById('vmVisitId').value = '';
+      populateVisitCustomerSelect(presetCustomerId);
+      document.getElementById('vmDate').value = state.visitDate || getTodayStr();
+      document.getElementById('vmTime').value = '14:00';
+      document.getElementById('vmLocation').value = '';
+      document.getElementById('vmPurpose').value = '초회방문/상담';
+      document.getElementById('vmStatus').value = '대기';
+      document.getElementById('vmMemo').value = '';
+      onVisitCustomerChange();
+      document.getElementById('visitModal').classList.remove('hidden');
+    }
+
+    function openVisitModalForCurrent() {
+      openVisitModal(state.activeCustomerId);
+    }
+
+    function openEditVisitModal(visitId) {
+      const v = state.visits.find(x => x.visitId === visitId);
+      if (!v) return;
+      document.getElementById('visitModalTitle').textContent = '방문 일정 및 시간 수정';
+      document.getElementById('vmVisitId').value = v.visitId;
+      populateVisitCustomerSelect(v.customerId);
+      document.getElementById('vmDate').value = v.visitDate;
+      document.getElementById('vmTime').value = v.visitTime || '14:00';
+      document.getElementById('vmLocation').value = v.location || '';
+      document.getElementById('vmPurpose').value = v.purpose;
+      document.getElementById('vmStatus').value = v.status;
+      document.getElementById('vmMemo').value = v.memo || '';
+      document.getElementById('visitModal').classList.remove('hidden');
+    }
+
+    async function submitVisitPlan(e) {
+      e.preventDefault();
+      const custId = document.getElementById('vmCustomerSelect').value;
+      const cust = state.customers.find(x => x.customerId === custId);
+      if (!cust) return;
+
+      const existingId = document.getElementById('vmVisitId').value;
+      const visitObj = {
+        visitId: existingId || ('VISIT_' + Date.now()),
+        customerId: cust.customerId,
+        customerName: cust.name,
+        customerPhone: cust.phone,
+        visitDate: document.getElementById('vmDate').value,
+        visitTime: document.getElementById('vmTime').value,
+        location: document.getElementById('vmLocation').value.trim(),
+        purpose: document.getElementById('vmPurpose').value,
+        status: document.getElementById('vmStatus').value,
+        memo: document.getElementById('vmMemo').value.trim(),
+        createdAt: `${getTodayStr()} ${new Date().toTimeString().slice(0, 8)}`
+      };
+
+      if (existingId) {
+        const idx = state.visits.findIndex(x => x.visitId === existingId);
+        if (idx !== -1) state.visits[idx] = visitObj;
+      } else {
+        state.visits.unshift(visitObj);
+      }
+
+      state.visitDate = visitObj.visitDate;
+      closeModal('visitModal');
+      renderAll();
+      await postAction('saveCall', serializeVisitToRow(visitObj));
+      showToast('방문 일정이 저장되었습니다.');
+    }
+
+    async function quickToggleVisitDone(visitId, checked) {
+      await updateVisitStatus(visitId, checked ? '완료' : '대기');
+    }
+
+    async function updateVisitStatus(visitId, newStatus) {
+      const v = state.visits.find(x => x.visitId === visitId);
+      if (!v) return;
+      v.status = newStatus;
+      renderAll();
+      await postAction('saveCall', serializeVisitToRow(v));
+    }
+
+    async function deleteVisit(visitId) {
+      const ok = await showConfirm('이 방문 일정을 삭제할까요?');
+      if (!ok) return;
+      state.visits = state.visits.filter(v => v.visitId !== visitId);
+      renderAll();
+      await postAction('deleteCall', { callId: visitId });
+      showToast('방문 일정이 삭제되었습니다.');
+    }
+
+    // ==================== TAB 2: 고객 관리 ====================
+    function renderCustomers() {
+      const filterBar = document.getElementById('stageFilterBar');
+      const filters = ['전체', ...STAGES];
+      filterBar.innerHTML = filters.map(f => {
+        const count = f === '전체' ? state.customers.length : state.customers.filter(c => c.stage === f).length;
+        const active = state.stageFilter === f;
+        return `<button onclick="state.stageFilter='${f}';renderCustomers()"
+          class="px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 border transition ${active ? 'bg-blue-600 text-white border-blue-600' : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'}">
+          ${f} (${count})
+        </button>`;
+      }).join('');
+
+      const keyword = document.getElementById('customerSearchInput').value.trim().toLowerCase();
+      const sortBy = document.getElementById('customerSortSelect').value;
+
+      let list = state.customers.filter(c => {
+        if (state.stageFilter !== '전체' && c.stage !== state.stageFilter) return false;
+        if (!keyword) return true;
+        return [c.name, c.phone, c.address, c.memo, c.tag].some(v => (v || '').toLowerCase().includes(keyword));
+      });
+
+      list.sort((a, b) => {
+        if (sortBy === 'name') return (a.name || '').localeCompare(b.name || '');
+        if (sortBy === 'sangryeong') {
+          const sa = calcInsuranceAgeInfo(a.birthdate);
+          const sb = calcInsuranceAgeInfo(b.birthdate);
+          return (sa ? sa.dDay : 999) - (sb ? sb.dDay : 999);
+        }
+        return (b.updatedAt || '').localeCompare(a.updatedAt || '');
+      });
+
+      const container = document.getElementById('customerListContainer');
+      if (list.length === 0) {
+        container.innerHTML = `<div class="col-span-full bg-white rounded-2xl p-8 text-center text-sm text-slate-400 border border-slate-200/80">조건에 맞는 고객이 없습니다.</div>`;
+        return;
+      }
+
+      container.innerHTML = list.map(c => {
+        const custContracts = state.contracts.filter(ct => ct.customerId === c.customerId && ct.status === '정상유지');
+        const totalPrem = custContracts.reduce((sum, ct) => sum + Number(ct.premium || 0), 0);
+        const ageInfo = calcInsuranceAgeInfo(c.birthdate);
+
+        return `
+          <div onclick="openCustomerDetail('${escapeHtml(c.customerId)}')"
+            class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80 hover:border-blue-400 cursor-pointer transition flex flex-col justify-between">
+            <div>
+              <div class="flex items-start justify-between gap-2 mb-1.5">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="font-bold text-base text-slate-900">${escapeHtml(c.name)}</span>
+                  ${ageInfo ? `<span class="text-[11px] text-slate-500">만 ${ageInfo.age}세${c.gender ? '·' + escapeHtml(c.gender) : ''}</span>` : (c.gender ? `<span class="text-[11px] text-slate-500">${escapeHtml(c.gender)}</span>` : '')}
+                  ${ageInfo && ageInfo.dDay <= 45 ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-100 text-rose-700">상령 D-${ageInfo.dDay}</span>` : ''}
+                </div>
+                <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-lg border shrink-0 ${STAGE_COLORS[c.stage] || STAGE_COLORS['신규DB']}">${escapeHtml(c.stage)}</span>
+              </div>
+
+              <div class="text-xs text-slate-600 space-y-0.5 mb-2.5">
+                <div>📱 ${escapeHtml(c.phone)} ${c.address ? `· 📍 ${escapeHtml(c.address)}` : ''}</div>
+                ${c.tag ? `<div class="text-blue-600 font-medium">${escapeHtml(c.tag)}</div>` : ''}
+              </div>
+            </div>
+
+            <div>
+              ${c.memo ? `<p class="text-xs text-slate-500 bg-slate-50 p-2 rounded-lg truncate mb-2">📝 ${escapeHtml(c.memo)}</p>` : ''}
+              <div class="flex items-center justify-between pt-2 border-t border-slate-100 text-[11px]">
+                <span class="text-slate-500">보유계약 <strong class="text-slate-800">${custContracts.length}건</strong></span>
+                <span class="font-bold text-blue-700">월 ${formatWon(totalPrem)}</span>
+              </div>
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    function openNewCustomerModal() {
+      state.newCustomerStage = '신규DB';
+      document.getElementById('ncName').value = '';
+      document.getElementById('ncPhone').value = '';
+      document.getElementById('ncAddress').value = '';
+      document.getElementById('ncMemo').value = '';
+      document.getElementById('ncBirth').value = '';
+      document.getElementById('ncGender').value = '';
+      document.getElementById('ncTag').value = '';
+      renderNewCustomerStageButtons();
+      document.getElementById('newCustomerModal').classList.remove('hidden');
+    }
+
+    function renderNewCustomerStageButtons() {
+      document.getElementById('ncStageSelector').innerHTML = STAGES.map(st => {
+        const active = state.newCustomerStage === st;
+        return `<button type="button" onclick="state.newCustomerStage='${st}';renderNewCustomerStageButtons()"
+          class="py-1.5 px-1 rounded-lg text-[11px] font-bold border transition ${active ? 'bg-blue-600 text-white border-blue-600' : 'bg-slate-50 text-slate-600 border-slate-200'}">
+          ${st}
+        </button>`;
+      }).join('');
+    }
+
+    async function submitNewCustomer(e) {
+      e.preventDefault();
+      const today = getTodayStr();
+      const nowStr = `${today} ${new Date().toTimeString().slice(0, 8)}`;
+      const stageHistory = {};
+      stageHistory[state.newCustomerStage] = today;
+
+      const newCust = {
+        customerId: 'CUST_' + Date.now(),
+        name: document.getElementById('ncName').value.trim(),
+        phone: document.getElementById('ncPhone').value.trim(),
+        address: document.getElementById('ncAddress').value.trim(),
+        birthdate: document.getElementById('ncBirth').value,
+        gender: document.getElementById('ncGender').value,
+        tag: document.getElementById('ncTag').value.trim(),
+        stage: state.newCustomerStage,
+        stageHistory: JSON.stringify(stageHistory),
+        memo: document.getElementById('ncMemo').value.trim(),
+        createdAt: nowStr,
+        updatedAt: nowStr
+      };
+
+      state.customers.unshift(newCust);
+      closeModal('newCustomerModal');
+      renderAll();
+      await postAction('saveCustomer', newCust);
+      showToast('신규 고객이 등록되었습니다.');
+    }
+
+    // ==================== 고객 상세 모달 ====================
+    function openCustomerDetail(customerId) {
+      state.activeCustomerId = customerId;
+      state.detailSubTab = 'info';
+      toggleContractForm(false);
+      renderCustomerDetail();
+      document.getElementById('customerDetailModal').classList.remove('hidden');
+    }
+
+    function switchDetailSubTab(sub) {
+      state.detailSubTab = sub;
+      renderCustomerDetail();
+    }
+
+    function renderCustomerDetail() {
+      const c = state.customers.find(x => x.customerId === state.activeCustomerId);
+      if (!c) return;
+
+      const ageInfo = calcInsuranceAgeInfo(c.birthdate);
+      document.getElementById('cdTitleName').textContent = c.name;
+      document.getElementById('cdAgeBadge').textContent = ageInfo
+        ? `만 ${ageInfo.age}세 · 상령일 ${ageInfo.nextSangStr.slice(5)} (D-${ageInfo.dDay})`
+        : (c.gender || '연령미입력');
+      document.getElementById('cdSubInfo').textContent = `${c.phone}${c.address ? ' · ' + c.address : ''}`;
+      document.getElementById('cdCallLink').href = `tel:${c.phone}`;
+
+      let historyObj = {};
+      try { historyObj = JSON.parse(c.stageHistory || '{}'); } catch (e) {}
+
+      document.getElementById('cdStageStepper').innerHTML = STAGES.map((st, idx) => {
+        const isCurrent = c.stage === st;
+        const currentIdx = STAGES.indexOf(c.stage);
+        const isPassed = idx <= currentIdx;
+        const dateLabel = historyObj[st] ? historyObj[st].slice(5) : '-';
+
+        return `
+          <button onclick="changeCustomerStage('${st}')"
+            class="p-1.5 rounded-xl border text-center transition ${isCurrent ? 'bg-blue-600 text-white border-blue-600 shadow-sm' : (isPassed ? 'bg-blue-50 text-blue-800 border-blue-200' : 'bg-white text-slate-400 border-slate-200 hover:border-slate-300')}">
+            <div class="text-[11px] font-bold truncate">${st}</div>
+            <div class="text-[9px] mt-0.5 opacity-80">${dateLabel}</div>
+          </button>`;
+      }).join('');
+
+      ['info', 'contracts', 'history'].forEach(t => {
+        const active = state.detailSubTab === t;
+        document.getElementById(`dTab-${t}`).className = `flex-1 py-2.5 text-xs font-bold border-b-2 transition ${active ? 'border-blue-600 text-blue-600' : 'border-transparent text-slate-500'}`;
+        document.getElementById(`dContent-${t}`).classList.toggle('hidden', !active);
+      });
+
+      document.getElementById('cdEditName').value = c.name || '';
+      document.getElementById('cdEditPhone').value = c.phone || '';
+      document.getElementById('cdEditAddress').value = c.address || '';
+      document.getElementById('cdEditBirth').value = c.birthdate || '';
+      document.getElementById('cdEditGender').value = c.gender || '';
+      document.getElementById('cdEditTag').value = c.tag || '';
+      document.getElementById('cdEditMemo').value = c.memo || '';
+
+      const custContracts = state.contracts.filter(ct => ct.customerId === c.customerId);
+      document.getElementById('cdContractCount').textContent = custContracts.length;
+      const activePrem = custContracts
+        .filter(ct => ct.status === '정상유지')
+        .reduce((sum, ct) => sum + Number(ct.premium || 0), 0);
+      document.getElementById('cdTotalPremium').textContent = formatWon(activePrem);
+
+      const contractListEl = document.getElementById('cdContractList');
+      if (custContracts.length === 0) {
+        contractListEl.innerHTML = `<div class="text-center text-xs text-slate-400 py-6">등록된 가입 상품이 없습니다. 상단 [+ 가입상품 추가]를 눌러 등록하세요.</div>`;
+      } else {
+        contractListEl.innerHTML = custContracts.map(ct => `
+          <div class="p-3 rounded-xl border border-slate-200 bg-white space-y-1.5">
+            <div class="flex justify-between items-start">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="text-[10px] font-bold px-2 py-0.5 rounded ${ct.contractType === '당사체결(신규)' ? 'bg-blue-100 text-blue-800' : 'bg-slate-100 text-slate-700'}">${escapeHtml(ct.contractType)}</span>
+                <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-indigo-50 text-indigo-700">${escapeHtml(ct.category)}</span>
+                <span class="text-xs font-bold text-slate-900">${escapeHtml(ct.insurer)} · ${escapeHtml(ct.productName)}</span>
+              </div>
+              <span class="text-[11px] font-bold ${ct.status === '정상유지' ? 'text-emerald-600' : 'text-red-500'}">${escapeHtml(ct.status)}</span>
+            </div>
+            <div class="flex justify-between items-center text-xs text-slate-600">
+              <span>가입일: ${escapeHtml(ct.startDate)} ${ct.term ? `(${escapeHtml(ct.term)})` : ''}</span>
+              <span class="font-extrabold text-slate-900">${formatWon(ct.premium)}/월</span>
+            </div>
+            ${ct.memo ? `<div class="text-[11px] text-slate-500 bg-slate-50 px-2 py-1 rounded">📌 ${escapeHtml(ct.memo)}</div>` : ''}
+            <div class="flex justify-end gap-2 pt-1">
+              <button onclick="editContract('${escapeHtml(ct.contractId)}')" class="text-[11px] font-semibold text-blue-600 hover:underline">수정</button>
+              <button onclick="deleteContract('${escapeHtml(ct.contractId)}')" class="text-[11px] font-semibold text-red-500 hover:underline">삭제</button>
+            </div>
+          </div>`).join('');
+      }
+
+      const custCalls = state.calls.filter(cl => cl.customerId === c.customerId);
+      const custVisits = state.visits.filter(v => v.customerId === c.customerId);
+      const timelineItems = [];
+
+      Object.entries(historyObj).forEach(([st, dt]) => {
+        timelineItems.push({
+          date: dt,
+          badge: '단계변경',
+          badgeClass: 'bg-indigo-100 text-indigo-800',
+          text: `[${st}] 단계로 진행됨`
+        });
+      });
+
+      custVisits.forEach(v => {
+        timelineItems.push({
+          date: v.visitDate,
+          badge: `방문·${v.status}`,
+          badgeClass: v.status === '완료' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800',
+          text: `[${v.visitTime} / ${v.purpose}] ${v.location ? v.location + ' - ' : ''}${v.memo || '방문 일정'}`
+        });
+      });
+
+      custCalls.forEach(cl => {
+        timelineItems.push({
+          date: cl.planDate,
+          badge: `콜·${cl.status}`,
+          badgeClass: cl.status === '완료' ? 'bg-emerald-100 text-emerald-800' : 'bg-sky-100 text-sky-800',
+          text: `[${cl.purpose}] ${cl.resultMemo || '통화 기록'}`
+        });
+      });
+
+      timelineItems.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+      const historyEl = document.getElementById('dContent-history');
+      if (timelineItems.length === 0) {
+        historyEl.innerHTML = `<div class="text-center text-xs text-slate-400 py-6">아직 기록된 활동 이력이 없습니다.</div>`;
+      } else {
+        historyEl.innerHTML = timelineItems.map(item => `
+          <div class="flex items-start gap-2.5 p-2.5 rounded-xl bg-slate-50 border border-slate-100 text-xs">
+            <span class="text-slate-400 font-mono shrink-0">${escapeHtml(item.date)}</span>
+            <span class="px-2 py-0.5 rounded font-bold text-[10px] shrink-0 ${item.badgeClass}">${escapeHtml(item.badge)}</span>
+            <span class="text-slate-700">${escapeHtml(item.text)}</span>
+          </div>`).join('');
+      }
+    }
+
+    async function changeCustomerStage(newStage) {
+      const c = state.customers.find(x => x.customerId === state.activeCustomerId);
+      if (!c) return;
+      const today = getTodayStr();
+      let historyObj = {};
+      try { historyObj = JSON.parse(c.stageHistory || '{}'); } catch (e) {}
+
+      c.stage = newStage;
+      historyObj[newStage] = today;
+      c.stageHistory = JSON.stringify(historyObj);
+      c.updatedAt = `${today} ${new Date().toTimeString().slice(0, 8)}`;
+
+      renderAll();
+      await postAction('saveCustomer', c);
+      showToast(`[${newStage}] 단계로 변경되었습니다.`);
+    }
+
+    async function saveCustomerEdits() {
+      const c = state.customers.find(x => x.customerId === state.activeCustomerId);
+      if (!c) return;
+      c.name = document.getElementById('cdEditName').value.trim();
+      c.phone = document.getElementById('cdEditPhone').value.trim();
+      c.address = document.getElementById('cdEditAddress').value.trim();
+      c.birthdate = document.getElementById('cdEditBirth').value;
+      c.gender = document.getElementById('cdEditGender').value;
+      c.tag = document.getElementById('cdEditTag').value.trim();
+      c.memo = document.getElementById('cdEditMemo').value.trim();
+      c.updatedAt = `${getTodayStr()} ${new Date().toTimeString().slice(0, 8)}`;
+
+      renderAll();
+      const ok = await postAction('saveCustomer', c);
+      if (ok) showToast('고객 정보가 저장되었습니다.');
+    }
+
+    async function deleteCurrentCustomer() {
+      const ok = await showConfirm('이 고객과 연결된 모든 계약·방문·콜 기록이 함께 삭제됩니다. 계속할까요?');
+      if (!ok) return;
+      const id = state.activeCustomerId;
+      state.customers = state.customers.filter(c => c.customerId !== id);
+      state.contracts = state.contracts.filter(ct => ct.customerId !== id);
+      state.calls = state.calls.filter(cl => cl.customerId !== id);
+      state.visits = state.visits.filter(v => v.customerId !== id);
+      state.activeCustomerId = null;
+      closeModal('customerDetailModal');
+      renderAll();
+      await postAction('deleteCustomer', { customerId: id });
+      showToast('고객 정보가 삭제되었습니다.');
+    }
+
+    // ==================== 보유계약 추가/수정/삭제 ====================
+    function toggleContractForm(show) {
+      const box = document.getElementById('contractFormBox');
+      box.classList.toggle('hidden', !show);
+      if (show) {
+        document.getElementById('cfId').value = '';
+        document.getElementById('cfFormTitle').textContent = '새 보험계약 등록';
+        document.getElementById('cfType').value = '당사체결(신규)';
+        document.getElementById('cfCategory').value = '종합/건강';
+        document.getElementById('cfInsurer').value = '';
+        document.getElementById('cfProduct').value = '';
+        document.getElementById('cfStartDate').value = getTodayStr();
+        document.getElementById('cfPremium').value = '';
+        document.getElementById('cfTerm').value = '';
+        document.getElementById('cfStatus').value = '정상유지';
+        document.getElementById('cfMemo').value = '';
+      }
+    }
+
+    function editContract(contractId) {
+      const ct = state.contracts.find(x => x.contractId === contractId);
+      if (!ct) return;
+      toggleContractForm(true);
+      document.getElementById('cfId').value = ct.contractId;
+      document.getElementById('cfFormTitle').textContent = '보험계약 수정';
+      document.getElementById('cfType').value = ct.contractType;
+      document.getElementById('cfCategory').value = ct.category;
+      document.getElementById('cfInsurer').value = ct.insurer;
+      document.getElementById('cfProduct').value = ct.productName;
+      document.getElementById('cfStartDate').value = ct.startDate;
+      document.getElementById('cfPremium').value = ct.premium;
+      document.getElementById('cfTerm').value = ct.term;
+      document.getElementById('cfStatus').value = ct.status;
+      document.getElementById('cfMemo').value = ct.memo;
+    }
+
+    async function submitContract(e) {
+      e.preventDefault();
+      const existingId = document.getElementById('cfId').value;
+      const contractData = {
+        contractId: existingId || ('CONT_' + Date.now()),
+        customerId: state.activeCustomerId,
+        contractType: document.getElementById('cfType').value,
+        category: document.getElementById('cfCategory').value,
+        insurer: document.getElementById('cfInsurer').value.trim(),
+        productName: document.getElementById('cfProduct').value.trim(),
+        startDate: document.getElementById('cfStartDate').value,
+        premium: document.getElementById('cfPremium').value,
+        term: document.getElementById('cfTerm').value.trim(),
+        status: document.getElementById('cfStatus').value,
+        memo: document.getElementById('cfMemo').value.trim(),
+        createdAt: `${getTodayStr()} ${new Date().toTimeString().slice(0, 8)}`
+      };
+
+      if (existingId) {
+        const idx = state.contracts.findIndex(x => x.contractId === existingId);
+        if (idx !== -1) state.contracts[idx] = contractData;
+      } else {
+        state.contracts.unshift(contractData);
+      }
+
+      toggleContractForm(false);
+      renderAll();
+      await postAction('saveContract', contractData);
+      showToast('계약 내역이 저장되었습니다.');
+    }
+
+    async function deleteContract(contractId) {
+      const ok = await showConfirm('이 계약 내역을 삭제할까요?');
+      if (!ok) return;
+      state.contracts = state.contracts.filter(x => x.contractId !== contractId);
+      renderAll();
+      await postAction('deleteContract', { contractId });
+      showToast('계약이 삭제되었습니다.');
+    }
+
+    // ==================== TAB 3: 콜 플래너 ====================
+    function setPlannerView(view) {
+      state.plannerView = view;
+      state.selectedWeekDay = 'ALL';
+      renderPlanner();
+    }
+
+    function shiftPlannerDate(dir) {
+      if (state.plannerView === 'day') {
+        state.plannerDate = addDays(state.plannerDate, dir);
+      } else if (state.plannerView === 'week') {
+        state.plannerDate = addDays(state.plannerDate, dir * 7);
+      } else {
+        const d = parseLocalDate(state.plannerDate);
+        d.setMonth(d.getMonth() + dir);
+        state.plannerDate = formatDateObj(d);
+      }
+      renderPlanner();
+    }
+
+    function resetPlannerToday() {
+      state.plannerDate = getTodayStr();
+      state.selectedWeekDay = 'ALL';
+      renderPlanner();
+    }
+
+    function renderPlanner() {
+      ['day', 'week', 'month'].forEach(v => {
+        const btn = document.getElementById(`pView-${v}`);
+        btn.className = `px-3 py-1.5 rounded-lg text-xs font-bold transition ${state.plannerView === v ? 'bg-white text-blue-700 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`;
+      });
+
+      const weekFilterBar = document.getElementById('weekDayFilterBar');
+      const monthBox = document.getElementById('monthCalendarBox');
+      weekFilterBar.classList.toggle('hidden', state.plannerView !== 'week');
+      monthBox.classList.toggle('hidden', state.plannerView !== 'month');
+
+      let filteredCalls = [];
+      let label = '';
+      let progressTitle = '';
+
+      if (state.plannerView === 'day') {
+        label = `${state.plannerDate} (${getDayNameKor(state.plannerDate)})`;
+        progressTitle = '일별 콜 달성률';
+        filteredCalls = state.calls.filter(c => c.planDate === state.plannerDate);
+      } else if (state.plannerView === 'week') {
+        const { start, end } = getWeekRange(state.plannerDate);
+        label = `${start.slice(5)} ~ ${end.slice(5)}`;
+        progressTitle = '주간 콜 달성률';
+        const weekCalls = state.calls.filter(c => c.planDate >= start && c.planDate <= end);
+
+        const days = ['ALL', '월', '화', '수', '목', '금', '토', '일'];
+        weekFilterBar.innerHTML = days.map(d => {
+          const active = state.selectedWeekDay === d;
+          const cnt = d === 'ALL' ? weekCalls.length : weekCalls.filter(c => getDayNameKor(c.planDate) === d).length;
+          return `<button onclick="state.selectedWeekDay='${d}';renderPlanner()"
+            class="px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 border transition ${active ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200'}">
+            ${d === 'ALL' ? '전체' : d} (${cnt})
+          </button>`;
+        }).join('');
+
+        filteredCalls = state.selectedWeekDay === 'ALL'
+          ? weekCalls
+          : weekCalls.filter(c => getDayNameKor(c.planDate) === state.selectedWeekDay);
+      } else {
+        const ym = state.plannerDate.slice(0, 7);
+        label = `${ym.replace('-', '년 ')}월`;
+        progressTitle = '월간 콜 달성률';
+        const monthCalls = state.calls.filter(c => (c.planDate || '').startsWith(ym));
+        renderMonthCalendar(ym, monthCalls);
+        filteredCalls = state.calls.filter(c => c.planDate === state.plannerDate);
+      }
+
+      const statTargetCalls = state.plannerView === 'month'
+        ? state.calls.filter(c => (c.planDate || '').startsWith(state.plannerDate.slice(0, 7)))
+        : filteredCalls;
+      const totalCnt = statTargetCalls.length;
+      const doneCnt = statTargetCalls.filter(c => c.status === '완료').length;
+      const pct = totalCnt > 0 ? Math.round((doneCnt / totalCnt) * 100) : 0;
+
+      document.getElementById('plannerRangeLabel').textContent = label;
+      document.getElementById('plannerProgressTitle').textContent = progressTitle;
+      document.getElementById('plannerProgressText').textContent = `계획 ${totalCnt}건 / 완료 ${doneCnt}건 (${pct}%)`;
+      document.getElementById('plannerProgressBar').style.width = `${pct}%`;
+
+      const container = document.getElementById('callListContainer');
+      filteredCalls.sort((a, b) => (a.planDate || '').localeCompare(b.planDate || ''));
+
+      if (filteredCalls.length === 0) {
+        container.innerHTML = `
+          <div class="bg-white rounded-2xl p-8 text-center border border-slate-200/80">
+            <div class="text-slate-400 text-sm mb-2">등록된 콜 계획이 없습니다.</div>
+            <button onclick="openCallModal()" class="px-4 py-2 bg-blue-50 text-blue-700 rounded-xl text-xs font-bold hover:bg-blue-100">+ 첫 콜 계획 잡기</button>
+          </div>`;
+        return;
+      }
+
+      container.innerHTML = filteredCalls.map(call => {
+        const cust = state.customers.find(x => x.customerId === call.customerId);
+        const stage = cust ? cust.stage : '신규DB';
+        const isDone = call.status === '완료';
+        const statusColors = {
+          '대기': 'bg-slate-100 text-slate-700',
+          '완료': 'bg-emerald-100 text-emerald-800',
+          '부재': 'bg-amber-100 text-amber-800',
+          '재통화': 'bg-rose-100 text-rose-800'
+        };
+
+        return `
+          <div class="bg-white rounded-2xl p-4 shadow-sm border ${isDone ? 'border-emerald-200 bg-emerald-50/20' : 'border-slate-200/80'} transition">
+            <div class="flex items-start justify-between gap-2 mb-2">
+              <div class="flex items-center gap-2 flex-wrap">
+                <input type="checkbox" ${isDone ? 'checked' : ''} onchange="quickToggleCallDone('${escapeHtml(call.callId)}', this.checked)"
+                  class="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 cursor-pointer" />
+                <button onclick="openCustomerDetail('${escapeHtml(call.customerId)}')" class="font-bold text-base text-slate-900 hover:text-blue-600 underline-offset-2 hover:underline">
+                  ${escapeHtml(call.customerName)}
+                </button>
+                <span class="text-[11px] font-bold px-2 py-0.5 rounded-md border ${STAGE_COLORS[stage] || STAGE_COLORS['신규DB']}">${escapeHtml(stage)}</span>
+                <span class="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-blue-50 text-blue-700">#${escapeHtml(call.purpose)}</span>
+              </div>
+              <span class="text-xs font-semibold text-slate-500 shrink-0">${call.planDate.slice(5)} (${getDayNameKor(call.planDate)})</span>
+            </div>
+
+            <div class="text-xs text-slate-600 bg-slate-50 rounded-xl p-2.5 mb-3 border border-slate-100">
+              ${call.resultMemo ? `📝 ${escapeHtml(call.resultMemo)}` : (cust && cust.memo ? `📌 고객메모: ${escapeHtml(cust.memo)}` : '메모 없음')}
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5">
+                <a href="tel:${escapeHtml(call.customerPhone)}" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1">
+                  📞 전화걸기
+                </a>
+                <button onclick="openEditCallModal('${escapeHtml(call.callId)}')" class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold">
+                  메모/일정수정
+                </button>
+              </div>
+
+              <div class="flex items-center gap-1.5">
+                <select onchange="updateCallStatus('${escapeHtml(call.callId)}', this.value)"
+                  class="px-2.5 py-1.5 rounded-xl text-xs font-bold border border-slate-200 ${statusColors[call.status] || ''}">
+                  <option value="대기" ${call.status === '대기' ? 'selected' : ''}>대기</option>
+                  <option value="완료" ${call.status === '완료' ? 'selected' : ''}>완료</option>
+                  <option value="부재" ${call.status === '부재' ? 'selected' : ''}>부재</option>
+                  <option value="재통화" ${call.status === '재통화' ? 'selected' : ''}>재통화</option>
+                </select>
+                <button onclick="deleteCall('${escapeHtml(call.callId)}')" class="p-1.5 text-slate-400 hover:text-red-500 text-xs" title="삭제">🗑️</button>
+              </div>
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    function renderMonthCalendar(ym, monthCalls) {
+      const [y, m] = ym.split('-').map(Number);
+      const firstDay = new Date(y, m - 1, 1).getDay();
+      const lastDate = new Date(y, m, 0).getDate();
+      const grid = document.getElementById('monthCalendarGrid');
+
+      let html = '';
+      for (let i = 0; i < firstDay; i++) {
+        html += `<div class="h-14 rounded-xl bg-slate-50/50"></div>`;
+      }
+      for (let d = 1; d <= lastDate; d++) {
+        const dateStr = `${ym}-${String(d).padStart(2, '0')}`;
+        const dayCalls = monthCalls.filter(c => c.planDate === dateStr);
+        const done = dayCalls.filter(c => c.status === '완료').length;
+        const isSelected = state.plannerDate === dateStr;
+        const isToday = getTodayStr() === dateStr;
+
+        html += `
+          <button onclick="state.plannerDate='${dateStr}';renderPlanner()"
+            class="h-14 rounded-xl p-1 flex flex-col items-center justify-between border text-xs transition ${isSelected ? 'border-blue-600 bg-blue-50/70 ring-1 ring-blue-600' : 'border-slate-100 hover:bg-slate-50'}">
+            <span class="font-bold ${isToday ? 'bg-blue-600 text-white w-5 h-5 rounded-full flex items-center justify-center text-[11px]' : 'text-slate-700'}">${d}</span>
+            ${dayCalls.length > 0 ? `<span class="text-[10px] font-bold px-1.5 rounded bg-slate-800 text-white">${done}/${dayCalls.length}</span>` : ''}
+          </button>`;
+      }
+      grid.innerHTML = html;
+    }
+
+    async function quickToggleCallDone(callId, checked) {
+      await updateCallStatus(callId, checked ? '완료' : '대기');
+    }
+
+    async function updateCallStatus(callId, newStatus) {
+      const call = state.calls.find(c => c.callId === callId);
+      if (!call) return;
+      call.status = newStatus;
+      renderAll();
+      await postAction('saveCall', call);
+    }
+
+    async function deleteCall(callId) {
+      const ok = await showConfirm('이 콜 계획을 삭제할까요?');
+      if (!ok) return;
+      state.calls = state.calls.filter(c => c.callId !== callId);
+      renderAll();
+      await postAction('deleteCall', { callId });
+      showToast('콜 계획이 삭제되었습니다.');
+    }
+
+    function populateCallCustomerSelect(selectedId = '') {
+      const sel = document.getElementById('cmCustomerSelect');
+      if (state.customers.length === 0) {
+        sel.innerHTML = `<option value="">먼저 [고객 관리]에서 고객을 등록하세요</option>`;
+        return;
+      }
+      sel.innerHTML = state.customers.map(c =>
+        `<option value="${escapeHtml(c.customerId)}" ${c.customerId === selectedId ? 'selected' : ''}>${escapeHtml(c.name)} (${escapeHtml(c.phone)}) - ${escapeHtml(c.stage)}</option>`
+      ).join('');
+    }
+
+    function openCallModal(presetCustomerId = '') {
+      if (state.customers.length === 0) {
+        showToast('먼저 [고객 관리] 탭에서 고객을 1명 이상 등록해 주세요.');
+        switchMainTab('customers');
+        openNewCustomerModal();
+        return;
+      }
+      document.getElementById('callModalTitle').textContent = '콜 계획 등록';
+      document.getElementById('cmCallId').value = '';
+      populateCallCustomerSelect(presetCustomerId);
+      document.getElementById('cmDate').value = state.plannerDate || getTodayStr();
+      document.getElementById('cmPurpose').value = '안부/소개';
+      document.getElementById('cmStatus').value = '대기';
+      document.getElementById('cmMemo').value = '';
+      document.getElementById('callModal').classList.remove('hidden');
+    }
+
+    function openCallModalForCurrent() {
+      openCallModal(state.activeCustomerId);
+    }
+
+    function openEditCallModal(callId) {
+      const cl = state.calls.find(x => x.callId === callId);
+      if (!cl) return;
+      document.getElementById('callModalTitle').textContent = '콜 일정 및 통화결과 수정';
+      document.getElementById('cmCallId').value = cl.callId;
+      populateCallCustomerSelect(cl.customerId);
+      document.getElementById('cmDate').value = cl.planDate;
+      document.getElementById('cmPurpose').value = cl.purpose;
+      document.getElementById('cmStatus').value = cl.status;
+      document.getElementById('cmMemo').value = cl.resultMemo || '';
+      document.getElementById('callModal').classList.remove('hidden');
+    }
+
+    async function submitCallPlan(e) {
+      e.preventDefault();
+      const custId = document.getElementById('cmCustomerSelect').value;
+      const cust = state.customers.find(x => x.customerId === custId);
+      if (!cust) return;
+
+      const existingId = document.getElementById('cmCallId').value;
+      const callObj = {
+        callId: existingId || ('CALL_' + Date.now()),
+        customerId: cust.customerId,
+        customerName: cust.name,
+        customerPhone: cust.phone,
+        planDate: document.getElementById('cmDate').value,
+        purpose: document.getElementById('cmPurpose').value,
+        status: document.getElementById('cmStatus').value,
+        resultMemo: document.getElementById('cmMemo').value.trim(),
+        createdAt: `${getTodayStr()} ${new Date().toTimeString().slice(0, 8)}`
+      };
+
+      if (existingId) {
+        const idx = state.calls.findIndex(x => x.callId === existingId);
+        if (idx !== -1) state.calls[idx] = callObj;
+      } else {
+        state.calls.unshift(callObj);
+      }
+
+      closeModal('callModal');
+      renderAll();
+      await postAction('saveCall', callObj);
+      showToast('콜 계획이 저장되었습니다.');
+    }
+
+    // ==================== TAB 4: 월별 통계 대시보드 ====================
+    function shiftStatsMonth(dir) {
+      const input = document.getElementById('statsMonthInput');
+      const [y, m] = input.value.split('-').map(Number);
+      const d = new Date(y, m - 1 + dir, 1);
+      input.value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      renderStats();
+    }
+
+    function renderStats() {
+      const ym = document.getElementById('statsMonthInput').value || getTodayStr().slice(0, 7);
+
+      const targetStages = ['방문', '제안서발송', '청약서발송', '계약완료'];
+      const funnelEl = document.getElementById('monthlyFunnelGrid');
+
+      funnelEl.innerHTML = targetStages.map(st => {
+        const matched = [];
+        state.customers.forEach(c => {
+          let h = {};
+          try { h = JSON.parse(c.stageHistory || '{}'); } catch (e) {}
+          if (h[st] && h[st].startsWith(ym)) {
+            matched.push({ customer: c, date: h[st] });
+          }
+        });
+        matched.sort((a, b) => b.date.localeCompare(a.date));
+
+        return `
+          <div class="rounded-xl border border-slate-200 p-3 bg-slate-50/70 flex flex-col justify-between">
+            <div>
+              <div class="flex justify-between items-center mb-2">
+                <span class="text-xs font-bold px-2 py-0.5 rounded border ${STAGE_COLORS[st]}">${st}</span>
+                <span class="text-lg font-extrabold text-slate-900">${matched.length}명</span>
+              </div>
+              <div class="space-y-1 max-h-36 overflow-y-auto">
+                ${matched.length === 0
+                  ? `<div class="text-[11px] text-slate-400 py-2">해당 월 기록 없음</div>`
+                  : matched.map(m => `
+                      <button onclick="openCustomerDetail('${escapeHtml(m.customer.customerId)}')"
+                        class="w-full text-left px-2 py-1 rounded bg-white hover:bg-blue-50 border border-slate-100 text-xs flex justify-between items-center">
+                        <span class="font-semibold text-slate-800">${escapeHtml(m.customer.name)}</span>
+                        <span class="text-[10px] text-slate-400">${m.date.slice(5)}</span>
+                      </button>`).join('')}
+              </div>
+            </div>
+          </div>`;
+      }).join('');
+
+      const monthNewContracts = state.contracts.filter(ct =>
+        ct.contractType === '당사체결(신규)' &&
+        ct.status === '정상유지' &&
+        (ct.startDate || '').startsWith(ym)
+      );
+      const totalPrem = monthNewContracts.reduce((s, ct) => s + Number(ct.premium || 0), 0);
+
+      const catMap = {};
+      monthNewContracts.forEach(ct => {
+        catMap[ct.category] = (catMap[ct.category] || 0) + Number(ct.premium || 0);
+      });
+
+      const catBars = Object.entries(catMap).sort((a, b) => b[1] - a[1]).map(([cat, prem]) => {
+        const pct = totalPrem > 0 ? Math.round((prem / totalPrem) * 100) : 0;
+        return `
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="font-semibold text-slate-700">${escapeHtml(cat)}</span>
+              <span class="font-bold text-slate-900">${formatWon(prem)} (${pct}%)</span>
+            </div>
+            <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+              <div class="h-full bg-blue-600 rounded-full" style="width:${pct}%"></div>
+            </div>
+          </div>`;
+      }).join('');
+
+      document.getElementById('monthlyContractSummary').innerHTML = `
+        <div class="grid grid-cols-2 gap-2.5">
+          <div class="p-3 rounded-xl bg-blue-50 border border-blue-100">
+            <div class="text-[11px] font-semibold text-blue-700">신규 체결 건수</div>
+            <div class="text-xl font-extrabold text-blue-900 mt-0.5">${monthNewContracts.length}건</div>
+          </div>
+          <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-100">
+            <div class="text-[11px] font-semibold text-emerald-700">월납 보험료 합계</div>
+            <div class="text-xl font-extrabold text-emerald-900 mt-0.5">${formatWon(totalPrem)}</div>
+          </div>
+        </div>
+        <div class="space-y-2.5 pt-1">
+          ${catBars || '<div class="text-xs text-slate-400 text-center py-4">해당 월 신규 체결 계약이 없습니다.</div>'}
+        </div>`;
+
+      const monthCalls = state.calls.filter(c => (c.planDate || '').startsWith(ym));
+      const cDone = monthCalls.filter(c => c.status === '완료').length;
+      const monthVisits = state.visits.filter(v => (v.visitDate || '').startsWith(ym) && v.status !== '취소');
+      const vDone = monthVisits.filter(v => v.status === '완료').length;
+
+      document.getElementById('monthlyCallSummary').innerHTML = `
+        <div class="grid grid-cols-2 gap-2.5 text-center">
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+            <div class="text-[11px] text-slate-500">월간 콜 완료 / 계획</div>
+            <div class="text-lg font-extrabold text-slate-900 mt-0.5">${cDone} / ${monthCalls.length}건</div>
+          </div>
+          <div class="p-3 rounded-xl bg-amber-50 border border-amber-100">
+            <div class="text-[11px] text-amber-700">월간 방문 완료 / 계획</div>
+            <div class="text-lg font-extrabold text-amber-800 mt-0.5">${vDone} / ${monthVisits.length}건</div>
+          </div>
+        </div>
+        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+          <div class="flex justify-between text-xs font-bold mb-1.5">
+            <span class="text-slate-600">월간 콜 실행률</span>
+            <span class="text-blue-700">${monthCalls.length > 0 ? Math.round((cDone / monthCalls.length) * 100) : 0}%</span>
+          </div>
+          <div class="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden">
+            <div class="h-full bg-emerald-500 rounded-full" style="width:${monthCalls.length > 0 ? Math.round((cDone / monthCalls.length) * 100) : 0}%"></div>
+          </div>
+        </div>`;
+
+      const alerts = state.customers
+        .map(c => ({ c, info: calcInsuranceAgeInfo(c.birthdate) }))
+        .filter(x => x.info && x.info.dDay <= 45)
+        .sort((a, b) => a.info.dDay - b.info.dDay);
+
+      const alertEl = document.getElementById('sangryeongAlertList');
+      if (alerts.length === 0) {
+        alertEl.innerHTML = `<div class="col-span-full text-xs text-slate-400 text-center py-4">45일 이내 상령일이 도래하는 고객이 없습니다.</div>`;
+      } else {
+        alertEl.innerHTML = alerts.map(({ c, info }) => `
+          <div class="flex items-center justify-between p-3 rounded-xl border border-rose-200 bg-rose-50/40">
+            <div onclick="openCustomerDetail('${escapeHtml(c.customerId)}')" class="cursor-pointer">
+              <div class="text-xs font-bold text-slate-900">${escapeHtml(c.name)} <span class="text-rose-600">(D-${info.dDay})</span></div>
+              <div class="text-[11px] text-slate-600">상령일: ${info.nextSangStr} (보험나이 ${info.age + 1}세 전환)</div>
+            </div>
+            <button onclick="openCallModal('${escapeHtml(c.customerId)}')" class="px-2.5 py-1.5 rounded-lg bg-rose-600 text-white text-[11px] font-bold shrink-0">
+              + 안내콜 예약
+            </button>
+          </div>`).join('');
+      }
+    }
+
+    function closeModal(id) {
+      document.getElementById(id).classList.add('hidden');
+    }
+  </script>
+</body>
+</html>
